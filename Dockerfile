@@ -1,14 +1,28 @@
 # ---- Build stage ----
-FROM golang:1.25-alpine AS builder
+FROM golang:1.25-alpine AS builder 
+
+#names the alpine standard image as a "builder"
 
 WORKDIR /app
+
+#sets "/app" as the working directory in this stage
 
 COPY go.mod ./
 RUN go mod download
 
+#copying the go.mod and downloading the dependancies
+
 COPY . .
 
+#copying the rest of the project into /app
+
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/ascii-art-web .
+
+#This is actual go buidl
+#CGO_ENABLED=0 - disables cgo, forcing a fully static binary ?
+#GOOS=linux - cross- compiles on the linux ?
+#-o /app/ascii-art-web - names/pleaces the output binary ?
+#. - building the package in the current directory ?
 
 # ---- Final stage ----
 FROM alpine:3.20
