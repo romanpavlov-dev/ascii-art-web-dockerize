@@ -1,7 +1,9 @@
-# Ascii Art Web
+# Ascii Art Web Dockerize
 
 ## Описание (Description)
 Ascii-art-web — это веб-приложение на языке Go, предоставляющее графический интерфейс (GUI) для генерации ASCII-арта. Проект позволяет пользователю ввести текст через веб-форму, выбрать один из доступных стилей баннера и мгновенно получить готовое текстовое изображение на отдельной странице результатов.
+
+Этот репозиторий — версия проекта `ascii-art-web`, упакованная в Docker. Цель задания — не написание нового кода, а изучение Docker: сборка образа, работа с контейнером, метаданные и очистка неиспользуемых объектов.
 
 Проект поддерживает следующие обязательные шрифты-баннеры:
 * `standard`
@@ -25,18 +27,100 @@ Ascii-art-web — это веб-приложение на языке Go, пре�
 
 ---
 
-## Инструкция по запуску (Usage: how to run)
+## Docker
+
+### Зачем Docker в этом проекте (Why Docker)
+Задание требует упаковать Go-сервер в контейнер, чтобы он запускался одинаково на любой машине без установки Go локально. Для этого используется **multi-stage build** — сборка в два этапа внутри одного [Dockerfile](Dockerfile).
+
+### Как устроен Dockerfile (How the Dockerfile works)
+
+**Этап 1 — сборка (builder stage):**
+* Образ `golang:1.25-alpine` содержит полный Go toolchain.
+* Модули (`go.mod`) скачиваются отдельным слоем, до копирования остального кода — это позволяет Docker переиспользовать кэш слоя, если исходники изменились, а зависимости нет.
+* Бинарник собирается статически: `CGO_ENABLED=0 GOOS=linux go build`.
+
+**Этап 2 — финальный образ (final stage):**
+* Базовый образ — лёгкий `alpine:3.20`, а не `golang:*`. Toolchain компилятора, кэш модулей и исходный код в финальный образ не попадают — только готовый бинарник, `frontend/` и `.txt`-файлы шрифтов. Это заметно уменьшает размер образа и его поверхность атаки.
+* Приложение запускается от непривилегированного пользователя (`USER app`), а не от `root`.
+* Порт `8080` объявлен через `EXPOSE`, совпадает с портом, который слушает `main.go`.
+
+### Метаданные (Metadata)
+Задание требует применения [метаданных](https://docs.docker.com/config/labels-custom-metadata/) к Docker-объектам. В `Dockerfile` это сделано через директиву `LABEL` в финальном стейдже:
+
+```dockerfile
+LABEL org.opencontainers.image.title="ascii-art-web" \
+      org.opencontainers.image.description="Go web server that renders ASCII art banners" \
+      org.opencontainers.image.authors="rpavlov" \
+      org.opencontainers.image.source="https://01.tomorrow-school.ai/git/rpavlov/ascii-art-web-dockerize" \
+      org.opencontainers.image.licenses="MIT"
+```
+
+Проверить метаданные образа можно так:
+
+```bash
+docker image inspect ascii-art-web:1.0 --format '{{json .Config.Labels}}'
+```
+
+### Сборка и запуск (Build & run)
+
+```bash
+# Собрать образ
+docker build -t ascii-art-web:1.0 .
+
+# Запустить контейнер в фоне, пробросив порт 8080
+docker run -d -p 8080:8080 --name ascii-art-web ascii-art-web:1.0
+
+# Проверить, что контейнер запущен
+docker ps
+```
+
+Откройте браузер: [http://localhost:8080](http://localhost:8080)
+
+Остановить и удалить контейнер:
+
+```bash
+docker stop ascii-art-web
+docker rm ascii-art-web
+```
+
+### Очистка неиспользуемых объектов (Garbage collection)
+Задание отдельно требует следить за неиспользуемыми Docker-объектами. Основные команды:
+
+```bash
+# Удалить остановленные контейнеры
+docker container prune
+
+# Удалить образы без тега (dangling), которые остаются после пересборки
+docker image prune
+
+# Удалить неиспользуемый кэш сборки (build cache)
+docker builder prune
+
+# Полная очистка сразу: остановленные контейнеры, неиспользуемые сети,
+# dangling-образы и build cache
+docker system prune
+```
+
+Multi-stage build сам по себе тоже часть этой стратегии: промежуточный `builder`-слой с Go toolchain не попадает в финальный образ и не занимает место в нём — но сам builder-стейдж остаётся в build cache, поэтому `docker builder prune` стоит запускать периодически при активной разработке.
+
+---
+
+## Инструкция по запуску без Docker (Usage without Docker)
 
 1. Клонируйте репозиторий и перейдите в корневую директорию проекта:
    ```bash
-   cd ascii-art-web
-   Запустите веб-сервер Go с помощью команды:
+   git clone https://01.tomorrow-school.ai/git/rpavlov/ascii-art-web-dockerize
+   cd ascii-art-web-dockerize
+   ```
+2. Запустите веб-сервер Go с помощью команды:
+   ```bash
+   go run .
+   ```
+3. Откройте веб-браузер и перейдите по адресу:
+   ```
+   http://localhost:8080
+   ```
 
-Bash
-go run .
-Откройте веб-браузер и перейдите по адресу:
-
-http://localhost:8080
-
+---
 
 rpavlov & alalina
